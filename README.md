@@ -29,6 +29,7 @@ Step 1 supports two explicit modes — never guess which one applies:
 - [steps/01-vm-hardening/](steps/01-vm-hardening/README.md) — Step 1 playbook, deep research [RATIONALE.md](steps/01-vm-hardening/RATIONALE.md), and reference config templates in `profiles/`.
 - [steps/02-aegis/](steps/02-aegis/README.md) — Optional Step 2 playbook for deploying [Aegis v2](https://github.com/noblephox/aegis) (+ optional web panel and SSO portal).
 - [steps/03-vault/](steps/03-vault/README.md) — Optional Step 3 playbook for deploying [Vault](https://github.com/noblephox/vault) behind Aegis.
+- [steps/99-final-check/](steps/99-final-check/README.md) — Reboot and re-verify everything; always the last step.
 
 ## Quick Start (for an Agent or Operator)
 

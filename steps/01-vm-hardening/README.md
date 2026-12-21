@@ -141,7 +141,7 @@ Proceed to Phase C only after the user approves.
    - Also check `/etc/ssh/sshd_config` to confirm `Include /etc/ssh/sshd_config.d/*.conf` appears near the top (above any `PasswordAuthentication` / `PermitRootLogin` lines).
    - If `/etc/ssh/sshd_config.d/50-cloud-init.conf` sets `PasswordAuthentication yes`, remove or override it and add `/etc/cloud/cloud.cfg.d/99-coldrun-ssh.cfg` with `ssh_pwauth: false` so cloud-init does not re-enable passwords on reboot.
 2. **Adjust deliberate trade-offs in `00-coldrun.conf` before reloading:**
-   - `AllowUsers` / `AllowGroups`: strongly recommended, but **must include every legitimate SSH user** (especially in `enroll` mode!).
+   - `AllowUsers` / `AllowGroups`: leave commented out unless the caller names the allowed users; login is key-only either way. If you set it, it **must include every legitimate SSH user**, including users a cloud console adds on the fly (e.g. GCP browser SSH).
    - `AllowTcpForwarding`: default `no` in strict profile; set to `local` if operators/agents use SSH port forwarding (`ssh -L`).
    - Do **not** blindly change `Port 22` unless explicitly requested; if you do on Ubuntu 22.10+/24.04 with `ssh.socket`, you must also update/override `ssh.socket` (`systemctl edit ssh.socket` + `daemon-reload` + `restart ssh.socket`).
 3. **Validate, reload, and live-test:**
@@ -153,9 +153,11 @@ Proceed to Phase C only after the user approves.
    **Mandatory verification:** from your workstation, open a **fresh, non-multiplexed** SSH session (`-o ControlMaster=no -o ControlPath=none`) with the non-root user + key and confirm it succeeds; confirm `root` login and password auth are both rejected:
    ```sh
    ssh -i <ssh-key-path> -p <port> -o ControlMaster=no -o ControlPath=none <ssh-user>@<host> 'echo "SSH OK as $(id -un)"'
-   ssh -F /dev/null -p <port> -o PubkeyAuthentication=no -o PasswordAuthentication=yes -o BatchMode=yes <ssh-user>@<host> true
-   ssh -F /dev/null -p <port> -i <ssh-key-path> -o BatchMode=yes root@<host> true
+   try() { ssh -F /dev/null -p <port> -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "$@" true; }
+   try -o PubkeyAuthentication=no -o PasswordAuthentication=yes <ssh-user>@<host>
+   try -i <ssh-key-path> root@<host>
    ```
+   Both must print `Permission denied (publickey)`; any other error (timeout, host key) proves nothing. If root never had this key, the second one passes regardless, so `sshd -T` showing `permitrootlogin no` is the real proof.
 
 ### Domain 4 — Host Firewall (`ufw`) & Network Exposure
 
@@ -185,6 +187,7 @@ Proceed to Phase C only after the user approves.
    sudo ufw --force enable
    sudo ufw status verbose
    ```
+   Trust `ufw status`: `systemctl is-active ufw` can say `inactive` until the next reboot.
    **Mandatory verification:** test a fresh, non-multiplexed SSH connection (`-o ControlMaster=no -o ControlPath=none`) immediately after enabling UFW.
 5. **Docker + UFW bypass defense (if Docker is installed or planned):**
    - Remember: Docker's `-p 8080:80` writes `PREROUTING`/`FORWARD` DNAT rules that **bypass UFW's `INPUT` chain**.
@@ -230,6 +233,17 @@ Apply and verify:
 sudo sysctl --system
 sudo sysctl net.ipv4.tcp_syncookies net.ipv4.conf.all.accept_redirects kernel.randomize_va_space fs.suid_dumpable
 ```
+
+**Make it survive a reboot (Debian/Ubuntu).** Two services write their own values after `sysctl.d` is applied at boot:
+
+```sh
+# ufw loads /etc/ufw/sysctl.conf, which turns log_martians back off:
+sudo sed -i -E 's#^(net/ipv4/conf/(all|default)/log_martians)=0#\1=1#' /etc/ufw/sysctl.conf
+# Ubuntu's crash reporter sets fs.suid_dumpable=2 when it starts:
+if systemctl cat apport.service >/dev/null 2>&1; then sudo systemctl disable --now apport.service; fi
+```
+
+In `enroll` mode, ask before disabling `apport`: it stops local crash reports. Only the reboot in the [final check](../99-final-check/README.md) proves these values stick.
 
 ### Domain 7 — System Hygiene: Time Sync, Logging, MAC, Swap & Services
 

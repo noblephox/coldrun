@@ -11,7 +11,7 @@ All release URLs and prebuilt GHCR image links live in [ARTIFACTS.md](../../ARTI
 Confirm before running:
 
 1. **Deployment mode:** Docker Compose stack in `/opt/vault` (recommended default) or bare-metal `vault-server` (`--binary`, backend-only).
-2. **Release version:** `latest` (default) or a pinned tag (e.g., `v0.2.0`).
+2. **Release version:** the verified baseline tag in [ARTIFACTS.md](../../ARTIFACTS.md) (default), or another tag the caller names.
 3. **Public hostname:** `<vault-host>` (e.g., `vault.<base-domain>`).
 4. **Local loopback port:** `<port>` (default `3300` → `127.0.0.1:3300`).
 5. **Aegis enrollment policy** *(when Aegis from Step 2 is installed)*:
@@ -45,8 +45,8 @@ Confirm before running:
 Per [ARTIFACTS.md](../../ARTIFACTS.md), download and verify `install.sh` against `SHA256SUMS` before executing it. `install.sh` then verifies `docker-compose.yml` and `env.example` against `SHA256SUMS`, creates `/opt/vault` (`0750 root:root`), generates a random 64-hex `VAULT_API_TOKEN` in `/opt/vault/.env` (`0600 root:root`), and pulls both prebuilt GHCR images (`vault-backend` and `vault-web`):
 
 ```sh
-# Latest release (or pin: BASE_URL="https://github.com/noblephox/vault/releases/download/v0.2.0"):
-BASE_URL="https://github.com/noblephox/vault/releases/latest/download"
+VAULT_TAG="<tag>"   # verified tag from ARTIFACTS.md, or the one the caller asked for
+BASE_URL="https://github.com/noblephox/vault/releases/download/${VAULT_TAG}"
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 
@@ -54,8 +54,7 @@ curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/install.sh" -o "${TMPDIR}/ins
 curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/SHA256SUMS" -o "${TMPDIR}/SHA256SUMS"
 (cd "$TMPDIR" && awk '$2 == "install.sh" {found=1; print} END {exit !found}' SHA256SUMS | sha256sum -c -)
 
-sudo bash "${TMPDIR}/install.sh" --port 3300
-# (When pinning a release tag, also pass: --version "<tag>")
+sudo bash "${TMPDIR}/install.sh" --version "${VAULT_TAG}" --port 3300
 ```
 
 *(For bare-metal backend-only install instead of Docker Compose, pass `--binary`; this installs `/usr/local/bin/vault-server`, `/etc/vault/server.env`, `/var/lib/vault` (`0700 vault:vault`), and `vault-server.service` on `127.0.0.1:18080`.)*
@@ -82,6 +81,8 @@ sudo aegis projects add vault \
   --auth "${VAULT_AUTH}" \
   --groups "${VAULT_GROUPS}" \
   | grep -v '^PROXY_SECRET='
+# It ends with "Add these lines to the app's .env"; the next command does that.
+# AUTH_MODE=headers is right for every --auth value: it means "trust Aegis's headers".
 
 # Sync AUTH_MODE and PROXY_SECRET from Aegis into /opt/vault/.env (preserving VAULT_API_TOKEN and mode 0600):
 sudo bash -c '
@@ -130,7 +131,8 @@ curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3300/api/v1/vault/sta
 Check external HTTPS & Aegis protection:
 
 ```sh
-# For --auth mtls: TLS handshake must reject clients without a valid Aegis client cert.
+# For --auth mtls: curl must exit 56 ("alert certificate required"). That refusal is the pass;
+#   with the certificate from Step 2.5 (--cert <username>.crt --key <username>.key) expect 200.
 # For --auth sso:  https://<vault-host> must redirect (302/307) to https://auth.<base-domain>/login.
 curl -sSI --max-time 8 "https://${VAULT_HOST}"
 ```
@@ -145,5 +147,18 @@ curl -sSI --max-time 8 "https://${VAULT_HOST}"
 - [ ] `/opt/vault/.env` is `0600 root:root` with non-empty `VAULT_API_TOKEN` and `PROXY_SECRET`.
 - [ ] `http://127.0.0.1:3300/healthz` returns `200`, and `http://127.0.0.1:3300/api/v1/vault/status` without `X-Proxy-Secret` fails closed (`403`).
 - [ ] `sudo aegis projects list` shows `vault` pointing to `127.0.0.1:3300` with the intended auth mode and non-empty group(s), and Caddy issued a valid Let's Encrypt certificate for `<vault-host>`.
-- [ ] External access enforces Aegis auth (mTLS rejection or SSO redirect).
+- [ ] External access enforces Aegis auth (mTLS rejection or SSO redirect), and an allowed user's certificate or login does open it.
 - [ ] Backups note communicated to operator: encrypted database lives in Docker volume `vault_vault_data` (`/data/vault.db` is strictly client-encrypted ciphertext); in-app **Settings → Export encrypted backup** also produces portable `.encrypted.json` snapshots.
+
+---
+
+## 3.5 — Updating an Existing Install
+
+The database volume, `VAULT_API_TOKEN` and `PROXY_SECRET` are kept:
+
+```sh
+VAULT_TAG="<tag>"
+sudo sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=${VAULT_TAG}/" /opt/vault/.env
+sudo docker compose --project-directory /opt/vault pull -q
+sudo docker compose --project-directory /opt/vault up -d --wait
+```

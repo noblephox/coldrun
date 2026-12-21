@@ -24,6 +24,7 @@ Always run steps strictly in order:
    - In **`enroll`** mode: present the recon findings and a concrete **change & risk plan** first, wait for explicit user approval on every potentially disruptive change (closing ports, altering firewall/SSH, upgrading/rebooting, removing users/keys), then apply surgically.
 3. **Step 2 — Install Aegis (Optional):** Follow `steps/02-aegis/README.md` using the release URLs and prebuilt GHCR images in `ARTIFACTS.md`.
 4. **Step 3 — Install Vault (Optional):** Follow `steps/03-vault/README.md` using the release URLs and prebuilt GHCR images in `ARTIFACTS.md`.
+5. **Final Check:** Follow `steps/99-final-check/README.md`: reboot (with approval in `enroll` mode), then confirm every setting, service and site again. The VM is not done before this passes.
 
 ## Non-Negotiable Safety Rules
 

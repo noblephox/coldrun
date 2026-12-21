@@ -11,7 +11,7 @@ All release URLs and prebuilt GHCR image links live in [ARTIFACTS.md](../../ARTI
 Confirm before running:
 
 1. **Base domain:** `<base-domain>` (e.g., `example.com`; all Aegis projects live on subdomains under it).
-2. **Release version:** `latest` (default) or a pinned tag (e.g., `v2.1.0`).
+2. **Release version:** the verified baseline tag in [ARTIFACTS.md](../../ARTIFACTS.md) (default), or another tag the caller names. Use the same tag for the binary and both images.
 3. **Optional Web Panel (`aegis-frontend`)?**
    - Subdomain (default `aegis` → `aegis.<base-domain>`)
    - Local port (default `3100`)
@@ -39,7 +39,13 @@ Run these checks before installing:
      - `import /etc/caddy/aegis/*.caddy`
      - the global `log` header filter deleting `request>headers>Aegis-Token` (see `install.sh` output).
 3. **DNS points to this VM:**
-   - Verify A / AAAA records for your subdomains (e.g., `aegis.<base-domain>`, `auth.<base-domain>`, or wildcard `*.<base-domain>`) resolve to this VM's public IP before expecting Caddy ACME TLS certificates to issue.
+   - Verify A / AAAA records for your subdomains (e.g., `aegis.<base-domain>`, `auth.<base-domain>`, or wildcard `*.<base-domain>`) resolve to this VM's public IP before expecting Caddy ACME TLS certificates to issue:
+     ```sh
+     for s in aegis auth; do echo "$s: $(getent ahosts "$s.<base-domain>" | awk '{print $1}' | sort -u | tr '\n' ' ')"; done
+     curl -4 -fsS https://api.ipify.org; echo
+     ```
+   - A records alone are enough. Add AAAA only if the VM's IPv6 is reachable on `80`/`443`; a wrong AAAA breaks issuance.
+   - **Rebuilding a VM? Mind the rate limit.** Let's Encrypt allows only about 5 certificates per week for the same hostname. Before wiping a host, copy `/var/lib/caddy` and restore it (owner `caddy:caddy`) after 2.1. Never delete it to retry a failed step.
 4. **Docker requirement:**
    - **Core Aegis + Caddy needs NO Docker.**
    - Docker Engine + Compose v2 (`docker compose`) is only required if enabling the optional **Web Panel** and/or **SSO Portal**.
@@ -54,8 +60,8 @@ The official installer downloads `aegis` (verified via `SHA256SUMS`), downloads 
 Per [ARTIFACTS.md](../../ARTIFACTS.md), download and verify `install.sh` against `SHA256SUMS` before executing it:
 
 ```sh
-# Latest release (or pin: BASE_URL="https://github.com/noblephox/aegis/releases/download/v2.1.0"):
-BASE_URL="https://github.com/noblephox/aegis/releases/latest/download"
+AEGIS_TAG="<tag>"   # verified tag from ARTIFACTS.md, or the one the caller asked for
+BASE_URL="https://github.com/noblephox/aegis/releases/download/${AEGIS_TAG}"
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 
@@ -63,8 +69,7 @@ curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/install.sh" -o "${TMPDIR}/ins
 curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/SHA256SUMS" -o "${TMPDIR}/SHA256SUMS"
 (cd "$TMPDIR" && grep '  install\.sh$' SHA256SUMS | sha256sum -c -)
 
-sudo bash "${TMPDIR}/install.sh" --domain "<base-domain>"
-# (When pinning a release tag, also pass: --version "<tag>")
+sudo bash "${TMPDIR}/install.sh" --version "${AEGIS_TAG}" --domain "<base-domain>"
 ```
 
 Verify core services immediately (`aegis.service` is `Type=simple`, so wait briefly for `/run/aegis/aegis.sock` if scripting):
@@ -121,20 +126,21 @@ Remember from Step 1: if the host uses a cloud sysctl drop-in that disables forw
 
 ## 2.3 — Optional: Web Panel (`/opt/aegis-frontend`)
 
-Uses prebuilt multi-arch image `ghcr.io/noblephox/aegis-frontend:latest` (see [ARTIFACTS.md](../../ARTIFACTS.md)).
+Uses prebuilt multi-arch image `ghcr.io/noblephox/aegis-frontend:<tag>` (see [ARTIFACTS.md](../../ARTIFACTS.md)).
 
 ```sh
-BASE_URL="https://github.com/noblephox/aegis/releases/latest/download"
-# (Or pinned: BASE_URL="https://github.com/noblephox/aegis/releases/download/v2.1.0")
+AEGIS_TAG="<tag>"   # verified tag from ARTIFACTS.md, or the one the caller asked for
+BASE_URL="https://github.com/noblephox/aegis/releases/download/${AEGIS_TAG}"
 
 sudo install -d -m 0755 /opt/aegis-frontend
 sudo curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/webpanel-docker-compose.yml" -o /opt/aegis-frontend/docker-compose.yml
 sudo curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/webpanel.env.example" -o /opt/aegis-frontend/.env
 sudo chmod 0600 /opt/aegis-frontend/.env
+sudo sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=${AEGIS_TAG}/" /opt/aegis-frontend/.env
 
 # Non-interactive registration (creates group if needed, writes secrets into /opt/aegis-frontend/.env, syncs Caddy).
 # Pull the image first so Caddy routes don't see transient 502s while the image downloads:
-sudo docker pull ghcr.io/noblephox/aegis-frontend:latest
+sudo docker pull "ghcr.io/noblephox/aegis-frontend:${AEGIS_TAG}"
 sudo aegis init webpanel --subdomain "aegis" --port 3100 --group "sudo"
 sudo docker compose --project-directory /opt/aegis-frontend up -d --wait
 ```
@@ -150,19 +156,20 @@ curl -fsS --retry 5 --retry-delay 1 --retry-all-errors http://127.0.0.1:3100/hea
 
 ## 2.4 — Optional: SSO Login Portal (`/opt/aegis-sso`)
 
-Independent of the web panel; uses prebuilt multi-arch image `ghcr.io/noblephox/aegis-sso:latest` (see [ARTIFACTS.md](../../ARTIFACTS.md)).
+Independent of the web panel; uses prebuilt multi-arch image `ghcr.io/noblephox/aegis-sso:<tag>` (see [ARTIFACTS.md](../../ARTIFACTS.md)).
 
 ```sh
-BASE_URL="https://github.com/noblephox/aegis/releases/latest/download"
-# (Or pinned: BASE_URL="https://github.com/noblephox/aegis/releases/download/v2.1.0")
+AEGIS_TAG="<tag>"   # verified tag from ARTIFACTS.md, or the one the caller asked for
+BASE_URL="https://github.com/noblephox/aegis/releases/download/${AEGIS_TAG}"
 
 sudo install -d -m 0755 /opt/aegis-sso
 sudo curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/sso-docker-compose.yml" -o /opt/aegis-sso/docker-compose.yml
 sudo curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/sso.env.example" -o /opt/aegis-sso/.env
 sudo chmod 0600 /opt/aegis-sso/.env
+sudo sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=${AEGIS_TAG}/" /opt/aegis-sso/.env
 
 # Pull image first, then register auth.<base-domain>, write secrets into .env, sync Caddy, and start:
-sudo docker pull ghcr.io/noblephox/aegis-sso:latest
+sudo docker pull "ghcr.io/noblephox/aegis-sso:${AEGIS_TAG}"
 sudo aegis init sso --subdomain "auth" --port 3200 --ttl 24h
 sudo docker compose --project-directory /opt/aegis-sso up -d --wait
 ```
@@ -183,17 +190,44 @@ curl -fsS --retry 5 --retry-delay 1 --retry-all-errors http://127.0.0.1:3200/hea
 A fresh Aegis server starts with zero groups (unless `aegis init webpanel` created `sudo`) and zero users. Users with no groups cannot access any protected project.
 
 ```sh
-# Create group if not already created by `aegis init webpanel`:
-sudo aegis groups new sudo -d "Aegis administrators"
+# `aegis init webpanel` already created `sudo`; create it only if it is missing:
+sudo aegis groups list | awk 'NR>1 {print $1}' | grep -qx sudo \
+  || sudo aegis groups new sudo -d "Aegis administrators"
 
 # Create user in that group:
 sudo aegis users new <username> --groups sudo
 
-# Issue client certificate (mTLS) — needed for default webpanel access:
-sudo aegis users <username> --auth mtls -o /tmp/aegis-cert-out
-# Securely transfer the generated .p12/.pem bundle into the scope's local .magic/
-# and immediately shred/remove /tmp/aegis-cert-out on the VM!
+# Issue a client certificate (mTLS), needed for the default web panel and Vault access.
+# The command prints the .p12 password once, so send its output to a file, not to your log:
+sudo sh -c 'umask 077; mkdir /root/aegis-cert-out \
+  && aegis users <username> --auth mtls -o /root/aegis-cert-out > /root/aegis-cert-out/issue.txt'
+```
 
+Copy the bundle from your workstation (`/root` is not readable by plain `scp`), into the scope's local `.magic/`:
+
+```sh
+install -d -m 0700 <dest>
+ssh -i <ssh-key-path> -p <port> <ssh-user>@<host> 'sudo tar -C /root/aegis-cert-out -cf - .' | tar -C <dest> -xf -
+chmod 0600 <dest>/*
+ls <dest>   # <username>.p12, .crt, .key, ca.pem, issue.txt (holds the .p12 password)
+
+# The certificate must open the panel (200). Without it, curl must exit 56:
+# that is the expected refusal ("alert certificate required"; macOS curl says "reason(1116)").
+curl -sS -o /dev/null -w '%{http_code}\n' --cert <dest>/<username>.crt --key <dest>/<username>.key https://aegis.<base-domain>
+curl -sS -o /dev/null https://aegis.<base-domain>; echo "exit $?"
+```
+
+Only then remove it from the VM:
+
+```sh
+sudo sh -c 'shred -u /root/aegis-cert-out/* && rmdir /root/aegis-cert-out'
+```
+
+Tell the operator:
+- The browser needs `<username>.p12`; its password is in `issue.txt`.
+- The certificate expires after **90 days** (`--days <n>` changes that). To replace it, repeat this step with `--yes`; the old one stops working at once. This needs only SSH, so an expired certificate never locks anyone out for good.
+
+```sh
 # Optional: issue API token or SSO password:
 # sudo aegis users <username> --auth token
 # sudo aegis users <username> --auth sso --password-file <temp-0600-file>
@@ -208,4 +242,31 @@ sudo aegis users <username> --auth mtls -o /tmp/aegis-cert-out
 - [ ] `/var/lib/aegis/ca.key` is `0600 aegis:aegis` and `/run/aegis/aegis.sock` is `0600 aegis:aegis`.
 - [ ] `sudo ss -tulnp` confirms `aegis` (`127.0.0.1:18081`), web panel (`127.0.0.1:3100`), and SSO portal (`127.0.0.1:3200`) are bound **strictly to loopback**, while only Caddy listens publicly on `80` and `443`.
 - [ ] HTTPS certificate issuance succeeded on configured subdomains (`curl -I https://auth.<base-domain>` or Caddy logs via `journalctl -u caddy -n 30`).
-- [ ] No temporary `.p12`, `.pem`, password files, or tokens remain in `/tmp` or shell history.
+- [ ] If a client certificate was issued: it opens `https://aegis.<base-domain>` (`200`), and a request without it is refused.
+- [ ] No temporary `.p12`, `.pem`, password files, or tokens remain in `/root/aegis-cert-out`, `/tmp` or shell history.
+
+---
+
+## 2.7 — Updating an Existing Install
+
+Users, projects, certificates and secrets are kept. Take a backup first, then move the binary and both images to the same tag:
+
+```sh
+AEGIS_TAG="<tag>"
+# Encrypted backup of the database and CA key. Copy both files into the scope's .magic/
+# (same tar command as in 2.5), then shred them on the VM:
+sudo sh -c 'umask 077; mkdir -p /root/aegis-backup && cd /root/aegis-backup \
+  && openssl rand -base64 24 > passphrase && aegis backup -o aegis-backup.enc --passphrase-file passphrase'
+
+# Repeat the download, checksum and install commands from 2.1, without --domain:
+#   sudo bash "${TMPDIR}/install.sh" --version "${AEGIS_TAG}"
+for d in /opt/aegis-frontend /opt/aegis-sso; do
+  sudo test -f "$d/.env" || continue
+  sudo sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=${AEGIS_TAG}/" "$d/.env"
+  sudo docker compose --project-directory "$d" pull -q
+  sudo docker compose --project-directory "$d" up -d --wait
+done
+sudo aegis status
+```
+
+The installer ends with first-time setup hints (`aegis init`, ...); ignore them on an update. Restarting Caddy interrupts the sites for a few seconds. Afterwards, re-run the checks in 2.6.

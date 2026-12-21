@@ -1,0 +1,13 @@
+# Local secrets, host credentials, and ephemeral outputs — never commit
+.magic/
+.env
+.env.*
+!.env.example
+local.env
+*.pem
+*.key
+*.p12
+*.enc
+*.log
+recon-*.txt
+.DS_Store

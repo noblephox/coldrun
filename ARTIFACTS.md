@@ -45,7 +45,31 @@ Docker is **not** needed for core `aegis` + Caddy. Pull these only when enabling
 
 ---
 
-## Step 3 — Vault *(Not Ready Yet)*
+## Step 3 — Vault
 
 - **Repository:** `https://github.com/noblephox/vault`
-- **Status:** **Skipped / WIP** — prebuilt release artifacts, GHCR images, and Aegis enrollment recipe are not published yet. Do not attempt to deploy Vault from `coldrun` until this section lists verified release URLs.
+- **Latest release:** `https://github.com/noblephox/vault/releases/latest`
+- **Current verified baseline tag:** `v0.1.0` (`https://github.com/noblephox/vault/releases/tag/v0.1.0`)
+- **Supported target OS / arch:** Linux `amd64` (`x86_64`) and `arm64` (`aarch64`).
+
+### Release Assets (`latest` or pinned `<tag>`)
+
+Base URL:
+- Latest: `https://github.com/noblephox/vault/releases/latest/download`
+- Pinned: `https://github.com/noblephox/vault/releases/download/<tag>`
+
+| Asset | Purpose |
+|---|---|
+| `install.sh` | One-line SHA-256-verified installer for Docker Compose stack in `/opt/vault` (or `--binary` bare-metal `vault-server.service`) |
+| `SHA256SUMS` | SHA-256 checksums for `install.sh`, `docker-compose.yml`, `env.example`, and `vault-server-linux-*.tar.gz` |
+| `docker-compose.yml` | Production Compose stack (`vault-backend` on internal-only network + `vault-web` on `127.0.0.1:3300`) |
+| `env.example` | Environment template for `/opt/vault/.env` |
+| `vault-server-linux-amd64.tar.gz` | Static musl Rust backend binary for `linux/amd64` (bare-metal `--binary` mode) |
+| `vault-server-linux-arm64.tar.gz` | Static musl Rust backend binary for `linux/arm64` (bare-metal `--binary` mode) |
+
+### Prebuilt Container Images (GHCR, public, multi-arch `linux/amd64` + `linux/arm64`)
+
+| Service | Image | Default Binding |
+|---|---|---|
+| Rust Storage Backend | `ghcr.io/noblephox/vault-backend:latest` *(or `:<tag>`, e.g. `:v0.1.0`)* | Internal Docker network only (`backend:8080`, zero host port, zero egress) |
+| Next.js Ashy Web UI | `ghcr.io/noblephox/vault-web:latest` *(or `:<tag>`, e.g. `:v0.1.0`)* | `127.0.0.1:3300` (behind Caddy/Aegis) |

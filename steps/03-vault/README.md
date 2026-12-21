@@ -1,14 +1,148 @@
-# Step 3 — Install Vault *(Optional — Not Ready Yet)*
+# Step 3 — Install Vault *(Optional)*
 
-> **Status: Skipped / Planned.**
->
-> [Vault](https://github.com/noblephox/vault) (zero-knowledge encrypted credentials and TOTP vault) does not have finalized release artifacts or a production deployment flow yet. **Skip this step for now.**
+Deploy [Vault](https://github.com/noblephox/vault) — a zero-knowledge encrypted credentials and TOTP vault (`vault-backend` Rust/SQLite storage server + `vault-web` Next.js 16 Ashy UI) — behind Aegis (or an existing TLS reverse proxy).
 
-## Planned Scope (Future)
+All release URLs and prebuilt GHCR image links live in [ARTIFACTS.md](../../ARTIFACTS.md).
 
-Once Vault publishes verified releases and prebuilt container images (tracked in [ARTIFACTS.md](../../ARTIFACTS.md)), this step will cover:
+---
 
-1. Pulling pinned Vault backend + frontend release artifacts / GHCR images.
-2. Deploying behind Aegis (`127.0.0.1` loopback binding, `PROXY_SECRET` + `BACKEND_TOKEN`, SQLite volume persistence and encrypted backup policy).
-3. Registering the Vault project in Aegis (`sudo aegis projects add vault ...`) with appropriate auth mode and groups.
-4. Post-deploy health and security verification.
+## Inputs Needed
+
+Confirm before running:
+
+1. **Deployment mode:** Docker Compose stack in `/opt/vault` (recommended default) or bare-metal `vault-server` (`--binary`, backend-only).
+2. **Release version:** `latest` (default) or a pinned tag (e.g., `v0.1.0`).
+3. **Public hostname:** `<vault-host>` (e.g., `vault.<base-domain>`).
+4. **Local loopback port:** `<port>` (default `3300` → `127.0.0.1:3300`).
+5. **Aegis enrollment policy** *(when Aegis from Step 2 is installed)*:
+   - Project name (default `vault`)
+   - Auth mode (default `mtls`, or e.g. `sso`, `mtls,sso`)
+   - Allowed Aegis group(s) (e.g., `sudo` or a dedicated `vault` group — create the group first if it does not exist; remember Aegis denies all users when a protected project has zero groups!).
+
+---
+
+## Pre-Flight Checks
+
+1. **Step 1 & Step 2 completed:** Firewall allows `80/tcp` and `443/tcp` (and `443/udp`), NTP is synchronized (critical for RFC 6238 TOTP codes!), and Aegis + Caddy are active (`sudo aegis status`).
+2. **Docker Engine + Compose v2 installed** (for the standard Docker stack):
+   ```sh
+   sudo docker --version && sudo docker compose version
+   ```
+   *(If not installed yet because Step 2 ran core Aegis without webpanel/SSO, follow the official Docker Engine `.sources` install snippet in [Step 2.2](../02-aegis/README.md#22--install-docker-engine-only-if-enabling-web-panel-or-sso-portal).)*
+3. **Loopback port is free:**
+   ```sh
+   sudo ss -tulnp | grep -E ':3300\b' || echo "port 3300 free"
+   ```
+4. **DNS points to this VM:**
+   - Verify A / AAAA record for `<vault-host>` (e.g., `vault.<base-domain>`) resolves to this VM's public IP so Caddy ACME TLS issuance succeeds.
+5. **Existing Vault data warning (`enroll` mode):**
+   - If `/opt/vault/.env` or Docker volume `vault_data` already exists, **do not delete or overwrite them** (`install.sh` preserves an existing `/opt/vault/.env` automatically).
+
+---
+
+## 3.1 — Download, Verify & Run the Vault Installer
+
+Per [ARTIFACTS.md](../../ARTIFACTS.md), download and verify `install.sh` against `SHA256SUMS` before executing it. `install.sh` then verifies `docker-compose.yml` and `env.example` against `SHA256SUMS`, creates `/opt/vault` (`0750 root:root`), generates a random 64-hex `VAULT_API_TOKEN` in `/opt/vault/.env` (`0600 root:root`), and pulls both prebuilt GHCR images (`vault-backend` and `vault-web`):
+
+```sh
+# Latest release (or pin: BASE_URL="https://github.com/noblephox/vault/releases/download/v0.1.0"):
+BASE_URL="https://github.com/noblephox/vault/releases/latest/download"
+TMPDIR=$(mktemp -d)
+trap 'rm -rf "$TMPDIR"' EXIT
+
+curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/install.sh" -o "${TMPDIR}/install.sh"
+curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/SHA256SUMS" -o "${TMPDIR}/SHA256SUMS"
+(cd "$TMPDIR" && awk '$2 == "install.sh" {found=1; print} END {exit !found}' SHA256SUMS | sha256sum -c -)
+
+sudo bash "${TMPDIR}/install.sh" --port 3300
+# (When pinning a release tag, also pass: --version "<tag>")
+```
+
+*(For bare-metal backend-only install instead of Docker Compose, pass `--binary`; this installs `/usr/local/bin/vault-server`, `/etc/vault/server.env`, `/var/lib/vault` (`0700 vault:vault`), and `vault-server.service` on `127.0.0.1:18080`.)*
+
+---
+
+## 3.2 — Enroll Vault in Aegis & Wire `PROXY_SECRET`
+
+Ensure the target Aegis group exists, register the project, and write `AUTH_MODE` and `PROXY_SECRET` from Aegis directly into `/opt/vault/.env` without printing the secret to terminal logs:
+
+```sh
+VAULT_HOST="vault.<base-domain>"
+VAULT_AUTH="mtls"          # or sso / mtls,sso
+VAULT_GROUPS="sudo"        # ensure group exists first: sudo aegis groups new <group>
+
+# Create the group if it does not already exist (ignore "already exists" if reusing sudo):
+sudo aegis groups list | awk 'NR>1 {print $1}' | grep -qx "${VAULT_GROUPS}" \
+  || sudo aegis groups new "${VAULT_GROUPS}" -d "Vault access"
+
+# Register Vault in Aegis (reloads Caddy automatically):
+sudo aegis projects add vault \
+  --host "${VAULT_HOST}" \
+  --upstream "127.0.0.1:3300" \
+  --auth "${VAULT_AUTH}" \
+  --groups "${VAULT_GROUPS}"
+
+# Sync AUTH_MODE and PROXY_SECRET from Aegis into /opt/vault/.env (preserving VAULT_API_TOKEN and mode 0600):
+sudo bash -c '
+  set -euo pipefail
+  ENV_FILE="/opt/vault/.env"
+  TMP_ENV=$(mktemp /opt/vault/.env.XXXXXX)
+  trap "rm -f \"$TMP_ENV\"" EXIT
+  grep -Ev "^(AUTH_MODE|PROXY_SECRET)=" "$ENV_FILE" > "$TMP_ENV"
+  aegis projects env vault >> "$TMP_ENV"
+  chmod 0600 "$TMP_ENV"
+  chown root:root "$TMP_ENV"
+  mv "$TMP_ENV" "$ENV_FILE"
+'
+```
+
+Verify `/opt/vault/.env` has both `VAULT_API_TOKEN` and `PROXY_SECRET` populated (without printing values):
+
+```sh
+sudo awk -F= '/^(VAULT_API_TOKEN|PROXY_SECRET|AUTH_MODE|VAULT_LISTEN|IMAGE_TAG)=/ {
+  if ($1 ~ /TOKEN|SECRET/) printf "%s=(set, len=%d)\n", $1, length($2);
+  else print $0;
+}' /opt/vault/.env
+```
+
+---
+
+## 3.3 — Start Vault Stack & Verify
+
+Always pass `--project-directory /opt/vault` (since `/opt/vault` is `0750 root:root`, `cd /opt/vault` fails for non-root sudo users):
+
+```sh
+sudo docker compose --project-directory /opt/vault up -d --wait
+sudo docker compose --project-directory /opt/vault ps
+```
+
+Check local health and fail-closed proxy boundary:
+
+```sh
+# Healthcheck must succeed on loopback:
+curl -fsS --retry 5 --retry-delay 1 --retry-all-errors http://127.0.0.1:3300/healthz
+
+# Direct API request without X-Proxy-Secret must fail closed (403):
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3300/api/v1/vault/status
+```
+
+Check external HTTPS & Aegis protection:
+
+```sh
+# For --auth mtls: TLS handshake must reject clients without a valid Aegis client cert.
+# For --auth sso:  https://<vault-host> must redirect (302/307) to https://auth.<base-domain>/login.
+curl -sSI --max-time 8 "https://${VAULT_HOST}"
+```
+
+---
+
+## 3.4 — Post-Install Security Verification
+
+- [ ] `vault-backend` and `vault-web` are both `Up (healthy)` in `sudo docker compose --project-directory /opt/vault ps`.
+- [ ] `vault-backend` is attached **only** to `vault_internal` (`internal: true`, zero internet egress, no published host ports).
+- [ ] `sudo ss -tulnp` confirms `vault-web` listens strictly on `127.0.0.1:3300` (not `0.0.0.0:3300`).
+- [ ] `/opt/vault/.env` is `0600 root:root` with non-empty `VAULT_API_TOKEN` and `PROXY_SECRET`.
+- [ ] `http://127.0.0.1:3300/healthz` returns `200`, and `http://127.0.0.1:3300/api/v1/vault/status` without `X-Proxy-Secret` fails closed (`403`).
+- [ ] `sudo aegis projects list` shows `vault` pointing to `127.0.0.1:3300` with the intended auth mode and non-empty group(s), and Caddy issued a valid Let's Encrypt certificate for `<vault-host>`.
+- [ ] External access enforces Aegis auth (mTLS rejection or SSO redirect).
+- [ ] Backups note communicated to operator: encrypted database lives in Docker volume `vault_data` (`/data/vault.db` is strictly client-encrypted ciphertext); in-app **Settings → Export encrypted backup** also produces portable `.encrypted.json` snapshots.

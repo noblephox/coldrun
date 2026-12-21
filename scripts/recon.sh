@@ -339,7 +339,7 @@ fi
 kv "auth_log_file" "$([ -f /var/log/auth.log ] && echo present || echo absent)"
 
 printf -- '\n-- Existing Web Proxies / Aegis / Vault --\n'
-for svc in caddy nginx apache2 httpd traefik haproxy aegis; do
+for svc in caddy nginx apache2 httpd traefik haproxy aegis vault-server; do
   if have "$svc" || (have systemctl && systemctl list-unit-files "${svc}.service" 2>/dev/null | grep -q "^${svc}\.service"); then
     kv "stack_${svc}" "bin=$(command -v "$svc" 2>/dev/null || echo none) svc=$(systemctl is-active "$svc" 2>/dev/null || echo inactive)"
   fi
@@ -347,5 +347,6 @@ done
 [ -f /etc/caddy/Caddyfile ] && kv "caddyfile" "present (/etc/caddy/Caddyfile)"
 [ -d /opt/aegis-frontend ] && kv "aegis_frontend_dir" "present (/opt/aegis-frontend)"
 [ -d /opt/aegis-sso ] && kv "aegis_sso_dir" "present (/opt/aegis-sso)"
+[ -d /opt/vault ] && kv "vault_dir" "present (/opt/vault)"
 
 printf '\n-- Recon complete (read-only) --\n'

@@ -12,7 +12,7 @@ Confirm these inputs before making any changes on the remote VM. If any required
    - **`enroll`** — existing, already-in-use machine being enrolled into a scope; every change must be audited against live services and approved before applying.
 3. **Optional steps requested:**
    - **Step 2 (`aegis`)?** If yes: `<base-domain>`, whether to enable optional **webpanel** (subdomain, default `aegis`; group, default `sudo`), whether to enable optional **sso** portal (subdomain, default `auth`), and whether to bootstrap an initial admin user/credential.
-   - **Step 3 (`vault`)?** Currently **not ready** — skip and inform the user if requested (see `steps/03-vault/README.md`).
+   - **Step 3 (`vault`)?** If yes: `<vault-host>` (e.g., `vault.<base-domain>`), local loopback port (default `3300`), Aegis auth mode (default `mtls`, or `sso`/`mtls,sso`), and allowed Aegis group(s) (e.g., `sudo` or `vault`).
 
 ## Execution Order
 
@@ -23,7 +23,7 @@ Always run steps strictly in order:
    - In **`scratch`** mode: proceed through the baseline automatically once a non-root key-authenticated `sudo` user is confirmed, stopping only on hard blockers (e.g., EOL OS or missing non-root admin user).
    - In **`enroll`** mode: present the recon findings and a concrete **change & risk plan** first, wait for explicit user approval on every potentially disruptive change (closing ports, altering firewall/SSH, upgrading/rebooting, removing users/keys), then apply surgically.
 3. **Step 2 — Install Aegis (Optional):** Follow `steps/02-aegis/README.md` using the release URLs and prebuilt GHCR images in `ARTIFACTS.md`.
-4. **Step 3 — Install Vault (Optional — Skipped):** Not ready yet; see `steps/03-vault/README.md`.
+4. **Step 3 — Install Vault (Optional):** Follow `steps/03-vault/README.md` using the release URLs and prebuilt GHCR images in `ARTIFACTS.md`.
 
 ## Non-Negotiable Safety Rules
 

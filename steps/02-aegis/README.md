@@ -11,7 +11,7 @@ All release URLs and prebuilt GHCR image links live in [ARTIFACTS.md](../../ARTI
 Confirm before running:
 
 1. **Base domain:** `<base-domain>` (e.g., `example.com`; all Aegis projects live on subdomains under it).
-2. **Release version:** `latest` (default) or a pinned tag (e.g., `v2.0.1`).
+2. **Release version:** `latest` (default) or a pinned tag (e.g., `v2.1.0`).
 3. **Optional Web Panel (`aegis-frontend`)?**
    - Subdomain (default `aegis` → `aegis.<base-domain>`)
    - Local port (default `3100`)
@@ -54,7 +54,7 @@ The official installer downloads `aegis` (verified via `SHA256SUMS`), downloads 
 Per [ARTIFACTS.md](../../ARTIFACTS.md), download and verify `install.sh` against `SHA256SUMS` before executing it:
 
 ```sh
-# Latest release (or pin: BASE_URL="https://github.com/noblephox/aegis/releases/download/v2.0.1"):
+# Latest release (or pin: BASE_URL="https://github.com/noblephox/aegis/releases/download/v2.1.0"):
 BASE_URL="https://github.com/noblephox/aegis/releases/latest/download"
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
@@ -125,7 +125,7 @@ Uses prebuilt multi-arch image `ghcr.io/noblephox/aegis-frontend:latest` (see [A
 
 ```sh
 BASE_URL="https://github.com/noblephox/aegis/releases/latest/download"
-# (Or pinned: BASE_URL="https://github.com/noblephox/aegis/releases/download/v2.0.1")
+# (Or pinned: BASE_URL="https://github.com/noblephox/aegis/releases/download/v2.1.0")
 
 sudo install -d -m 0755 /opt/aegis-frontend
 sudo curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/webpanel-docker-compose.yml" -o /opt/aegis-frontend/docker-compose.yml
@@ -154,7 +154,7 @@ Independent of the web panel; uses prebuilt multi-arch image `ghcr.io/noblephox/
 
 ```sh
 BASE_URL="https://github.com/noblephox/aegis/releases/latest/download"
-# (Or pinned: BASE_URL="https://github.com/noblephox/aegis/releases/download/v2.0.1")
+# (Or pinned: BASE_URL="https://github.com/noblephox/aegis/releases/download/v2.1.0")
 
 sudo install -d -m 0755 /opt/aegis-sso
 sudo curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/sso-docker-compose.yml" -o /opt/aegis-sso/docker-compose.yml
@@ -177,6 +177,8 @@ curl -fsS --retry 5 --retry-delay 1 --retry-all-errors http://127.0.0.1:3200/hea
 ---
 
 ## 2.5 — Bootstrap Initial Admin User *(Optional)*
+
+> **Agents:** run `aegis` over plain `ssh` (no `-t`) and pass every value. In a terminal, `aegis` opens menus and asks for whatever is missing; without one it never waits for input. People can just run `sudo aegis`.
 
 A fresh Aegis server starts with zero groups (unless `aegis init webpanel` created `sudo`) and zero users. Users with no groups cannot access any protected project.
 

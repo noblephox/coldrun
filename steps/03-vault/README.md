@@ -11,7 +11,7 @@ All release URLs and prebuilt GHCR image links live in [ARTIFACTS.md](../../ARTI
 Confirm before running:
 
 1. **Deployment mode:** Docker Compose stack in `/opt/vault` (recommended default) or bare-metal `vault-server` (`--binary`, backend-only).
-2. **Release version:** `latest` (default) or a pinned tag (e.g., `v0.1.0`).
+2. **Release version:** `latest` (default) or a pinned tag (e.g., `v0.2.0`).
 3. **Public hostname:** `<vault-host>` (e.g., `vault.<base-domain>`).
 4. **Local loopback port:** `<port>` (default `3300` → `127.0.0.1:3300`).
 5. **Aegis enrollment policy** *(when Aegis from Step 2 is installed)*:
@@ -45,7 +45,7 @@ Confirm before running:
 Per [ARTIFACTS.md](../../ARTIFACTS.md), download and verify `install.sh` against `SHA256SUMS` before executing it. `install.sh` then verifies `docker-compose.yml` and `env.example` against `SHA256SUMS`, creates `/opt/vault` (`0750 root:root`), generates a random 64-hex `VAULT_API_TOKEN` in `/opt/vault/.env` (`0600 root:root`), and pulls both prebuilt GHCR images (`vault-backend` and `vault-web`):
 
 ```sh
-# Latest release (or pin: BASE_URL="https://github.com/noblephox/vault/releases/download/v0.1.0"):
+# Latest release (or pin: BASE_URL="https://github.com/noblephox/vault/releases/download/v0.2.0"):
 BASE_URL="https://github.com/noblephox/vault/releases/latest/download"
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT

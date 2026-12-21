@@ -10,7 +10,7 @@ Single source of truth for all external installers, release binaries, compose te
 
 - **Repository:** `https://github.com/noblephox/aegis`
 - **Latest release:** `https://github.com/noblephox/aegis/releases/latest`
-- **Current verified baseline tag:** `v2.0.1` (`https://github.com/noblephox/aegis/releases/tag/v2.0.1`)
+- **Current verified baseline tag:** `v2.1.0` (`https://github.com/noblephox/aegis/releases/tag/v2.1.0`)
 - **Supported target OS / arch:** Linux `amd64` (`x86_64`) and `arm64` (`aarch64`) with `systemd`.
 
 ### Release Assets (`latest` or pinned `<tag>`)
@@ -36,8 +36,8 @@ Docker is **not** needed for core `aegis` + Caddy. Pull these only when enabling
 
 | Service | Image | Default Local Port |
 |---|---|---|
-| Optional Web Panel | `ghcr.io/noblephox/aegis-frontend:latest` *(or `:<tag>`, e.g. `:v2.0.1`)* | `127.0.0.1:3100` |
-| Optional SSO Login Portal | `ghcr.io/noblephox/aegis-sso:latest` *(or `:<tag>`, e.g. `:v2.0.1`)* | `127.0.0.1:3200` |
+| Optional Web Panel | `ghcr.io/noblephox/aegis-frontend:latest` *(or `:<tag>`, e.g. `:v2.1.0`)* | `127.0.0.1:3100` |
+| Optional SSO Login Portal | `ghcr.io/noblephox/aegis-sso:latest` *(or `:<tag>`, e.g. `:v2.1.0`)* | `127.0.0.1:3200` |
 
 ### Stock Caddy v2 (installed by `aegis` `install.sh`)
 
@@ -49,7 +49,7 @@ Docker is **not** needed for core `aegis` + Caddy. Pull these only when enabling
 
 - **Repository:** `https://github.com/noblephox/vault`
 - **Latest release:** `https://github.com/noblephox/vault/releases/latest`
-- **Current verified baseline tag:** `v0.1.0` (`https://github.com/noblephox/vault/releases/tag/v0.1.0`)
+- **Current verified baseline tag:** `v0.2.0` (`https://github.com/noblephox/vault/releases/tag/v0.2.0`)
 - **Supported target OS / arch:** Linux `amd64` (`x86_64`) and `arm64` (`aarch64`).
 
 ### Release Assets (`latest` or pinned `<tag>`)
@@ -71,5 +71,5 @@ Base URL:
 
 | Service | Image | Default Binding |
 |---|---|---|
-| Rust Storage Backend | `ghcr.io/noblephox/vault-backend:latest` *(or `:<tag>`, e.g. `:v0.1.0`)* | Internal Docker network only (`backend:8080`, zero host port, zero egress) |
-| Next.js Ashy Web UI | `ghcr.io/noblephox/vault-web:latest` *(or `:<tag>`, e.g. `:v0.1.0`)* | `127.0.0.1:3300` (behind Caddy/Aegis) |
+| Rust Storage Backend | `ghcr.io/noblephox/vault-backend:latest` *(or `:<tag>`, e.g. `:v0.2.0`)* | Internal Docker network only (`backend:8080`, zero host port, zero egress) |
+| Next.js Ashy Web UI | `ghcr.io/noblephox/vault-web:latest` *(or `:<tag>`, e.g. `:v0.2.0`)* | `127.0.0.1:3300` (behind Caddy/Aegis) |

@@ -75,12 +75,13 @@ VAULT_GROUPS="sudo"        # ensure group exists first: sudo aegis groups new <g
 sudo aegis groups list | awk 'NR>1 {print $1}' | grep -qx "${VAULT_GROUPS}" \
   || sudo aegis groups new "${VAULT_GROUPS}" -d "Vault access"
 
-# Register Vault in Aegis (reloads Caddy automatically):
+# Register Vault in Aegis (reloads Caddy automatically; filter PROXY_SECRET from terminal output):
 sudo aegis projects add vault \
   --host "${VAULT_HOST}" \
   --upstream "127.0.0.1:3300" \
   --auth "${VAULT_AUTH}" \
-  --groups "${VAULT_GROUPS}"
+  --groups "${VAULT_GROUPS}" \
+  | grep -v '^PROXY_SECRET='
 
 # Sync AUTH_MODE and PROXY_SECRET from Aegis into /opt/vault/.env (preserving VAULT_API_TOKEN and mode 0600):
 sudo bash -c '
@@ -139,10 +140,10 @@ curl -sSI --max-time 8 "https://${VAULT_HOST}"
 ## 3.4 — Post-Install Security Verification
 
 - [ ] `vault-backend` and `vault-web` are both `Up (healthy)` in `sudo docker compose --project-directory /opt/vault ps`.
-- [ ] `vault-backend` is attached **only** to `vault_internal` (`internal: true`, zero internet egress, no published host ports).
+- [ ] `vault-backend` is attached **only** to the internal Compose network (`vault_vault_internal`, `Internal=true`, zero internet egress, no published host ports).
 - [ ] `sudo ss -tulnp` confirms `vault-web` listens strictly on `127.0.0.1:3300` (not `0.0.0.0:3300`).
 - [ ] `/opt/vault/.env` is `0600 root:root` with non-empty `VAULT_API_TOKEN` and `PROXY_SECRET`.
 - [ ] `http://127.0.0.1:3300/healthz` returns `200`, and `http://127.0.0.1:3300/api/v1/vault/status` without `X-Proxy-Secret` fails closed (`403`).
 - [ ] `sudo aegis projects list` shows `vault` pointing to `127.0.0.1:3300` with the intended auth mode and non-empty group(s), and Caddy issued a valid Let's Encrypt certificate for `<vault-host>`.
 - [ ] External access enforces Aegis auth (mTLS rejection or SSO redirect).
-- [ ] Backups note communicated to operator: encrypted database lives in Docker volume `vault_data` (`/data/vault.db` is strictly client-encrypted ciphertext); in-app **Settings → Export encrypted backup** also produces portable `.encrypted.json` snapshots.
+- [ ] Backups note communicated to operator: encrypted database lives in Docker volume `vault_vault_data` (`/data/vault.db` is strictly client-encrypted ciphertext); in-app **Settings → Export encrypted backup** also produces portable `.encrypted.json` snapshots.

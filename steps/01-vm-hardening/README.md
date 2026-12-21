@@ -206,6 +206,8 @@ Even with key-only SSH, `fail2ban` stops connection-slot exhaustion (`MaxStartup
    sudo fail2ban-client -t
    sudo systemctl enable fail2ban
    sudo systemctl restart fail2ban
+   # fail2ban.service is Type=simple; wait briefly for its socket to bind
+   for _ in 1 2 3 4 5; do sudo fail2ban-client ping >/dev/null 2>&1 && break; sleep 1; done
    sudo fail2ban-client status sshd
    sudo fail2ban-client get sshd bantime
    ```

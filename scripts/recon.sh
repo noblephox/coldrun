@@ -315,7 +315,10 @@ done
 
 if have aa-status && [ "$IS_ROOT" -eq 1 ]; then
   if aa-status --enabled 2>/dev/null; then
-    AA_PROFILES=$(aa-status --show=profiles --count 2>/dev/null || aa-status 2>/dev/null | awk '/profiles are loaded/ {print $1; exit}' || true)
+    AA_PROFILES=$(aa-status --show=profiles --count 2>/dev/null | awk '/^[0-9]+$/ {print; exit}')
+    if [ -z "${AA_PROFILES:-}" ]; then
+      AA_PROFILES=$(aa-status 2>/dev/null | awk '/profiles are loaded/ {print $1; exit}')
+    fi
     kv "apparmor_status" "enabled (profiles=${AA_PROFILES:-unknown})"
   else
     kv "apparmor_status" "disabled"

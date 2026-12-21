@@ -67,10 +67,11 @@ sudo bash "${TMPDIR}/install.sh" --domain "<base-domain>"
 # (When pinning a release tag, also pass: --version "<tag>")
 ```
 
-Verify core services immediately:
+Verify core services immediately (`aegis.service` is `Type=simple`, so wait briefly for `/run/aegis/aegis.sock` if scripting):
 
 ```sh
 sudo systemctl is-active caddy.service aegis.service
+for _ in 1 2 3 4 5; do [ -S /run/aegis/aegis.sock ] && break; sleep 1; done
 sudo aegis status
 ```
 
@@ -135,14 +136,14 @@ sudo chmod 0600 /opt/aegis-frontend/.env
 # Pull the image first so Caddy routes don't see transient 502s while the image downloads:
 sudo docker pull ghcr.io/noblephox/aegis-frontend:latest
 sudo aegis init webpanel --subdomain "aegis" --port 3100 --group "sudo"
-sudo docker compose --project-directory /opt/aegis-frontend up -d
+sudo docker compose --project-directory /opt/aegis-frontend up -d --wait
 ```
 
 Verify:
 
 ```sh
 sudo aegis webpanel status
-curl -fsS http://127.0.0.1:3100/healthz
+curl -fsS --retry 5 --retry-delay 1 --retry-all-errors http://127.0.0.1:3100/healthz
 ```
 
 ---
@@ -163,14 +164,14 @@ sudo chmod 0600 /opt/aegis-sso/.env
 # Pull image first, then register auth.<base-domain>, write secrets into .env, sync Caddy, and start:
 sudo docker pull ghcr.io/noblephox/aegis-sso:latest
 sudo aegis init sso --subdomain "auth" --port 3200 --ttl 24h
-sudo docker compose --project-directory /opt/aegis-sso up -d
+sudo docker compose --project-directory /opt/aegis-sso up -d --wait
 ```
 
 Verify:
 
 ```sh
 sudo aegis sso status
-curl -fsS http://127.0.0.1:3200/healthz
+curl -fsS --retry 5 --retry-delay 1 --retry-all-errors http://127.0.0.1:3200/healthz
 ```
 
 ---

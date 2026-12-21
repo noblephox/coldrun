@@ -110,8 +110,13 @@ if have apt-get; then
     kv "needrestart_version" "$NR_VER"
   fi
   if have pro; then
-    printf -- '-- Ubuntu Pro security status (read-only) --\n'
-    pro security-status --format tabular 2>/dev/null | head -n 25 || true
+    printf -- '-- Ubuntu Pro fixable CVEs (read-only) --\n'
+    PRO_OUT=$(pro cves --fixable 2>/dev/null || true)
+    if [ -n "$PRO_OUT" ]; then
+      printf '%s\n' "$PRO_OUT" | head -n 30
+    else
+      pro security-status --format tabular 2>/dev/null | head -n 25 || true
+    fi
   fi
   if have debsecan; then
     printf -- '-- debsecan fixed CVEs (top 20) --\n'
@@ -175,7 +180,8 @@ for ak in /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys; do
   [ -e "$ak" ] || continue
   PERM=$(stat -c '%a %U:%G' "$ak" 2>/dev/null || true)
   DIR_PERM=$(stat -c '%a %U:%G' "$(dirname "$ak")" 2>/dev/null || true)
-  COUNT=$(grep -vcE '^[[:space:]]*(#|$)' "$ak" 2>/dev/null || echo 0)
+  COUNT=$(grep -vcE '^[[:space:]]*(#|$)' "$ak" 2>/dev/null || true)
+  COUNT="${COUNT:-0}"
   printf '  %s (file=%s, dir=%s, keys=%s)\n' "$ak" "$PERM" "$DIR_PERM" "$COUNT"
   awk '!/^[[:space:]]*(#|$)/ {
     type=$1; comment=(NF>=3 ? $3 : "(no-comment)");
@@ -308,7 +314,12 @@ for svc in fail2ban sshguard crowdsec auditd rsyslog apparmor systemd-timesyncd 
 done
 
 if have aa-status && [ "$IS_ROOT" -eq 1 ]; then
-  kv "apparmor_summary" "$(aa-status --summary 2>/dev/null | tr '\n' ' ' | sed 's/  */ /g' || true)"
+  if aa-status --enabled 2>/dev/null; then
+    AA_PROFILES=$(aa-status --show=profiles --count 2>/dev/null || aa-status 2>/dev/null | awk '/profiles are loaded/ {print $1; exit}' || true)
+    kv "apparmor_status" "enabled (profiles=${AA_PROFILES:-unknown})"
+  else
+    kv "apparmor_status" "disabled"
+  fi
 fi
 if have getenforce; then
   kv "selinux" "$(getenforce 2>/dev/null || echo unknown)"

@@ -26,7 +26,7 @@ Before applying **any** change, confirm the mode with the caller:
 1. **Non-root key access before lockdown:** Never set `PermitRootLogin no` or `PasswordAuthentication no` until a non-root `sudo`-capable user has been verified with a **fresh** key-only SSH login.
 2. **Validate before reload:** Run `sudo sshd -t` AND inspect effective config with `sudo sshd -T` before reloading `ssh`/`sshd`.
 3. **Allow the real SSH port before enabling UFW:** Read the effective port from `sudo sshd -T | awk '/^port / {print $2}'` (never blindly assume `22`) and add the UFW allow/limit rule *before* `ufw --force enable`.
-4. **Live verification in a fresh SSH session:** After reloading `sshd` or enabling `ufw`, test a brand-new SSH connection before finishing or closing your session.
+4. **Live verification in a fresh, non-multiplexed SSH session:** After reloading `sshd` or enabling `ufw`, test a brand-new SSH connection with `-o ControlMaster=no -o ControlPath=none` (otherwise `ControlMaster auto` silently reuses your existing socket and produces false positives!).
 
 ---
 
@@ -150,7 +150,12 @@ Proceed to Phase C only after the user approves.
    sudo sshd -T | grep -E '^(port|permitrootlogin|passwordauthentication|pubkeyauthentication|kbdinteractiveauthentication|permitemptypasswords|authenticationmethods|allowtcpforwarding|x11forwarding|loglevel) '
    sudo systemctl reload ssh 2>/dev/null || sudo systemctl reload sshd
    ```
-   **Mandatory verification:** from your workstation, open a **new** SSH session with the non-root user + key and confirm it succeeds; confirm `root` login and password auth are rejected (`ssh -o PubkeyAuthentication=no -o PasswordAuthentication=yes ...`).
+   **Mandatory verification:** from your workstation, open a **fresh, non-multiplexed** SSH session (`-o ControlMaster=no -o ControlPath=none`) with the non-root user + key and confirm it succeeds; confirm `root` login and password auth are both rejected:
+   ```sh
+   ssh -i <ssh-key-path> -p <port> -o ControlMaster=no -o ControlPath=none <ssh-user>@<host> 'echo "SSH OK as $(id -un)"'
+   ssh -F /dev/null -p <port> -o PubkeyAuthentication=no -o PasswordAuthentication=yes -o BatchMode=yes <ssh-user>@<host> true
+   ssh -F /dev/null -p <port> -i <ssh-key-path> -o BatchMode=yes root@<host> true
+   ```
 
 ### Domain 4 — Host Firewall (`ufw`) & Network Exposure
 
@@ -180,7 +185,7 @@ Proceed to Phase C only after the user approves.
    sudo ufw --force enable
    sudo ufw status verbose
    ```
-   **Mandatory verification:** test a brand-new SSH connection immediately after enabling UFW.
+   **Mandatory verification:** test a fresh, non-multiplexed SSH connection (`-o ControlMaster=no -o ControlPath=none`) immediately after enabling UFW.
 5. **Docker + UFW bypass defense (if Docker is installed or planned):**
    - Remember: Docker's `-p 8080:80` writes `PREROUTING`/`FORWARD` DNAT rules that **bypass UFW's `INPUT` chain**.
    - **Primary rule:** Always bind local-only containers to `127.0.0.1` (`-p 127.0.0.1:PORT:PORT`) or use `network_mode: host` bound to `127.0.0.1` (as Aegis panel/SSO do).
@@ -196,20 +201,23 @@ Even with key-only SSH, `fail2ban` stops connection-slot exhaustion (`MaxStartup
    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y fail2ban python3-systemd
    ```
 2. **Install [profiles/fail2ban-sshd.local](profiles/fail2ban-sshd.local)** to `/etc/fail2ban/jail.d/coldrun-sshd.local` (adjust `port` if SSH uses a non-22 port).
-3. **Validate, enable, and verify:**
+3. **Validate, enable, and restart** *(explicitly `restart` — `apt-get install fail2ban` starts the unit before `coldrun-sshd.local` exists, so `enable --now` alone does not load the new jail settings!)*:
    ```sh
    sudo fail2ban-client -t
-   sudo systemctl enable --now fail2ban
+   sudo systemctl enable fail2ban
+   sudo systemctl restart fail2ban
    sudo fail2ban-client status sshd
+   sudo fail2ban-client get sshd bantime
    ```
-   Confirm `fail2ban-client status sshd` reports `Journal matches` (not a crash on missing `/var/log/auth.log`).
+   Confirm `fail2ban-client status sshd` reports `Journal matches` (not a crash on missing `/var/log/auth.log`) and `bantime` matches `3600`.
 
 ### Domain 6 — Kernel & Network Hardening (`sysctl`)
 
 Install [profiles/99-coldrun-sysctl.conf](profiles/99-coldrun-sysctl.conf) to `/etc/sysctl.d/99-coldrun.conf`, **checking the three context-dependent knobs first**:
 
-1. **`net.ipv4.ip_forward = 0` & `net.ipv6.conf.all.forwarding = 0`:**
-   - **DO NOT set to `0`** if Docker, Podman, Kubernetes, WireGuard, Tailscale, or VPN/router forwarding is installed or planned (including Docker for Aegis webpanel/SSO or Vault). Leave commented out or explicitly `1` where required.
+1. **`net.ipv4.ip_forward` & `net.ipv6.conf.all.forwarding`:**
+   - **DO NOT set to `0`** if Docker, Podman, Kubernetes, WireGuard, Tailscale, or VPN/router forwarding is installed or planned (including Docker for Aegis webpanel/SSO or Vault).
+   - **Cloud-image caveat (e.g. GCP `60-gce-network-security.conf`):** Some cloud images ship a lower-numbered sysctl file setting `net.ipv4.ip_forward = 0`. If Docker is installed or planned on such a host, explicitly set `net.ipv4.ip_forward = 1` in `/etc/sysctl.d/99-coldrun.conf` so a future `sysctl --system` does not reset forwarding back to `0` and break Docker bridges.
 2. **`net.ipv4.conf.*.rp_filter = 1`:**
    - Safe on single-homed VMs. Use `2` (loose) if the host has asymmetric routing, multiple NICs, or WireGuard/Tailscale policy routing.
 3. **`net.ipv6.conf.*.accept_ra = 0`:**

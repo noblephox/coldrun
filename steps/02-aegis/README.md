@@ -11,7 +11,7 @@ All release URLs and prebuilt GHCR image links live in [ARTIFACTS.md](../../ARTI
 Confirm before running:
 
 1. **Base domain:** `<base-domain>` (e.g., `example.com`; all Aegis projects live on subdomains under it).
-2. **Release version:** `latest` (default) or a pinned tag (e.g., `v2.0.0`).
+2. **Release version:** `latest` (default) or a pinned tag (e.g., `v2.0.1`).
 3. **Optional Web Panel (`aegis-frontend`)?**
    - Subdomain (default `aegis` → `aegis.<base-domain>`)
    - Local port (default `3100`)
@@ -49,22 +49,22 @@ Run these checks before installing:
 
 ## 2.1 — Install Core Aegis + Stock Caddy
 
-The official installer downloads `aegis` (verified via `SHA256SUMS`), downloads stock Caddy v2 if not present (verified via `SHA-512`), creates non-root `aegis` and `caddy` system users, writes `/etc/caddy/Caddyfile` (if absent), installs hardened systemd units, and initializes the database & CA when `--domain` is supplied:
+The official installer downloads `aegis` (verified via `SHA256SUMS`), downloads stock Caddy v2 if not present (verified via `SHA-512`), creates non-root `aegis` and `caddy` system users, writes `/etc/caddy/Caddyfile` (if absent), installs hardened systemd units, and initializes the database & CA when `--domain` is supplied.
+
+Per [ARTIFACTS.md](../../ARTIFACTS.md), download and verify `install.sh` against `SHA256SUMS` before executing it:
 
 ```sh
-# Latest release:
-curl --proto '=https' --tlsv1.2 -fsSL \
-  https://github.com/noblephox/aegis/releases/latest/download/install.sh \
-  | sudo bash -s -- --domain "<base-domain>"
-```
+# Latest release (or pin: BASE_URL="https://github.com/noblephox/aegis/releases/download/v2.0.1"):
+BASE_URL="https://github.com/noblephox/aegis/releases/latest/download"
+TMPDIR=$(mktemp -d)
+trap 'rm -rf "$TMPDIR"' EXIT
 
-To pin a specific release tag (e.g., `v2.0.0`):
+curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/install.sh" -o "${TMPDIR}/install.sh"
+curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/SHA256SUMS" -o "${TMPDIR}/SHA256SUMS"
+(cd "$TMPDIR" && grep '  install\.sh$' SHA256SUMS | sha256sum -c -)
 
-```sh
-AEGIS_TAG="v2.0.0"
-curl --proto '=https' --tlsv1.2 -fsSL \
-  "https://github.com/noblephox/aegis/releases/download/${AEGIS_TAG}/install.sh" \
-  | sudo bash -s -- --version "${AEGIS_TAG}" --domain "<base-domain>"
+sudo bash "${TMPDIR}/install.sh" --domain "<base-domain>"
+# (When pinning a release tag, also pass: --version "<tag>")
 ```
 
 Verify core services immediately:
@@ -86,7 +86,35 @@ Check whether Docker + Compose v2 are already present:
 docker --version && docker compose version
 ```
 
-If missing on Debian/Ubuntu, install official Docker Engine + `docker-compose-plugin` from Docker's apt repository (do not install outdated distro `docker.io` / `docker-compose` v1), enable `docker.service`, and verify `sudo docker compose version`. Remember from Step 1: keep `net.ipv4.ip_forward = 1` if other containers use bridge networking.
+If missing on Debian/Ubuntu, install official Docker Engine + `docker-compose-plugin` from Docker's apt repository (do not install outdated distro `docker.io` / `docker-compose` v1):
+
+```sh
+sudo DEBIAN_FRONTEND=noninteractive apt-get update
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates curl
+sudo install -m 0755 -d /etc/apt/keyrings
+
+. /etc/os-release
+DOCKER_DISTRO="${ID}"   # ubuntu or debian
+DOCKER_CODENAME="${UBUNTU_CODENAME:-$VERSION_CODENAME}"
+
+sudo curl --proto '=https' --tlsv1.2 -fsSL "https://download.docker.com/linux/${DOCKER_DISTRO}/gpg" -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+
+sudo tee /etc/apt/sources.list.d/docker.sources >/dev/null <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/${DOCKER_DISTRO}
+Suites: ${DOCKER_CODENAME}
+Components: stable
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+
+sudo DEBIAN_FRONTEND=noninteractive apt-get update
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+sudo docker --version && sudo docker compose version
+```
+
+Remember from Step 1: if the host uses a cloud sysctl drop-in that disables forwarding (e.g., GCP's `60-gce-network-security.conf`), explicitly set `net.ipv4.ip_forward = 1` in `/etc/sysctl.d/99-coldrun.conf` and run `sudo sysctl --system`.
 
 ---
 
@@ -96,18 +124,18 @@ Uses prebuilt multi-arch image `ghcr.io/noblephox/aegis-frontend:latest` (see [A
 
 ```sh
 BASE_URL="https://github.com/noblephox/aegis/releases/latest/download"
-# (Or pinned: BASE_URL="https://github.com/noblephox/aegis/releases/download/v2.0.0")
+# (Or pinned: BASE_URL="https://github.com/noblephox/aegis/releases/download/v2.0.1")
 
-sudo install -d -m 0750 /opt/aegis-frontend
+sudo install -d -m 0755 /opt/aegis-frontend
 sudo curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/webpanel-docker-compose.yml" -o /opt/aegis-frontend/docker-compose.yml
 sudo curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/webpanel.env.example" -o /opt/aegis-frontend/.env
 sudo chmod 0600 /opt/aegis-frontend/.env
 
-# Non-interactive registration (creates group if needed, writes secrets into /opt/aegis-frontend/.env, syncs Caddy):
+# Non-interactive registration (creates group if needed, writes secrets into /opt/aegis-frontend/.env, syncs Caddy).
+# Pull the image first so Caddy routes don't see transient 502s while the image downloads:
+sudo docker pull ghcr.io/noblephox/aegis-frontend:latest
 sudo aegis init webpanel --subdomain "aegis" --port 3100 --group "sudo"
-
-# Pull prebuilt image and start:
-cd /opt/aegis-frontend && sudo docker compose pull && sudo docker compose up -d
+sudo docker compose --project-directory /opt/aegis-frontend up -d
 ```
 
 Verify:
@@ -125,18 +153,17 @@ Independent of the web panel; uses prebuilt multi-arch image `ghcr.io/noblephox/
 
 ```sh
 BASE_URL="https://github.com/noblephox/aegis/releases/latest/download"
-# (Or pinned: BASE_URL="https://github.com/noblephox/aegis/releases/download/v2.0.0")
+# (Or pinned: BASE_URL="https://github.com/noblephox/aegis/releases/download/v2.0.1")
 
-sudo install -d -m 0750 /opt/aegis-sso
+sudo install -d -m 0755 /opt/aegis-sso
 sudo curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/sso-docker-compose.yml" -o /opt/aegis-sso/docker-compose.yml
 sudo curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/sso.env.example" -o /opt/aegis-sso/.env
 sudo chmod 0600 /opt/aegis-sso/.env
 
-# Non-interactive registration (registers auth.<base-domain>, writes secrets into /opt/aegis-sso/.env, syncs Caddy):
+# Pull image first, then register auth.<base-domain>, write secrets into .env, sync Caddy, and start:
+sudo docker pull ghcr.io/noblephox/aegis-sso:latest
 sudo aegis init sso --subdomain "auth" --port 3200 --ttl 24h
-
-# Pull prebuilt image and start:
-cd /opt/aegis-sso && sudo docker compose pull && sudo docker compose up -d
+sudo docker compose --project-directory /opt/aegis-sso up -d
 ```
 
 Verify:

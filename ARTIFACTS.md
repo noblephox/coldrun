@@ -10,7 +10,7 @@ Single source of truth for all external installers, release binaries, compose te
 
 - **Repository:** `https://github.com/noblephox/aegis`
 - **Latest release:** `https://github.com/noblephox/aegis/releases/latest`
-- **Current verified baseline tag:** `v2.0.0` (`https://github.com/noblephox/aegis/releases/tag/v2.0.0`)
+- **Current verified baseline tag:** `v2.0.1` (`https://github.com/noblephox/aegis/releases/tag/v2.0.1`)
 - **Supported target OS / arch:** Linux `amd64` (`x86_64`) and `arm64` (`aarch64`) with `systemd`.
 
 ### Release Assets (`latest` or pinned `<tag>`)
@@ -36,8 +36,8 @@ Docker is **not** needed for core `aegis` + Caddy. Pull these only when enabling
 
 | Service | Image | Default Local Port |
 |---|---|---|
-| Optional Web Panel | `ghcr.io/noblephox/aegis-frontend:latest` *(or `:<tag>`, e.g. `:v2.0.0`)* | `127.0.0.1:3100` |
-| Optional SSO Login Portal | `ghcr.io/noblephox/aegis-sso:latest` *(or `:<tag>`, e.g. `:v2.0.0`)* | `127.0.0.1:3200` |
+| Optional Web Panel | `ghcr.io/noblephox/aegis-frontend:latest` *(or `:<tag>`, e.g. `:v2.0.1`)* | `127.0.0.1:3100` |
+| Optional SSO Login Portal | `ghcr.io/noblephox/aegis-sso:latest` *(or `:<tag>`, e.g. `:v2.0.1`)* | `127.0.0.1:3200` |
 
 ### Stock Caddy v2 (installed by `aegis` `install.sh`)
 
